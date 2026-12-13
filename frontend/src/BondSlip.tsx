@@ -1,0 +1,74 @@
+import { type Bond, bondStatus, claimableFrom, noticeUntil } from "paydaybond-off-chain";
+
+import { isEmployer, isWorker, type Session } from "./chain";
+import { duration, money, shortAddress, shortDate } from "./format";
+import { PaydayStrip } from "./PaydayStrip";
+
+export type BondAction = "pay" | "claim" | "notice" | "close";
+
+const headline = {
+  active: (b: Bond, now: number) => `Payday in ${duration(b.state.nextPayday - now)}`,
+  due: (b: Bond, now: number) => `Payday is here. ${duration(claimableFrom(b.state) - now)} left to pay`,
+  missed: () => "Payday missed. The reserve can pay now",
+  closable: () => "Every protected payday is settled",
+};
+
+export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct }: {
+  bond: Bond;
+  now: number;
+  session: Session | null;
+  busy: boolean;
+  selected: boolean;
+  onSelect(): void;
+  onAct(action: BondAction): void;
+}) {
+  const { state } = bond;
+  const status = bondStatus(state, now);
+  const employer = isEmployer(state, session);
+  const worker = isWorker(state, session);
+  const blocked = busy || session === null;
+
+  return (
+    <article className={`slip slip-${status}`}>
+      <header>
+        <div>
+          <h3>{headline[status](bond, now)}</h3>
+          <p className="who">
+            {money(state.salary, state.payUnit)} to {worker ? "you" : shortAddress(state.worker)}
+          </p>
+        </div>
+        {employer && status !== "closable" && (
+          <label className="pick">
+            <input type="checkbox" checked={selected} onChange={onSelect} /> Add to payroll run
+          </label>
+        )}
+      </header>
+
+      {status !== "closable" && <PaydayStrip state={state} now={now} />}
+
+      <p className="fine">
+        {money(state.salary * BigInt(state.covered), state.payUnit)} in reserve.{" "}
+        {state.lastPayday === null
+          ? `If the employer gives notice now, paydays up to ${shortDate(noticeUntil(state), state.period)} stay protected.`
+          : `Notice given. Paydays up to ${shortDate(state.lastPayday, state.period)} are protected.`}
+      </p>
+
+      <footer>
+        {status === "missed" && (
+          <button className="primary" disabled={blocked} onClick={() => onAct("claim")}>
+            {worker ? "Claim my salary" : "Pay the worker from the reserve"}
+          </button>
+        )}
+        {status !== "closable" && (employer || status !== "missed") && (
+          <button className={status === "missed" ? "" : "primary"} disabled={blocked} onClick={() => onAct("pay")}>Pay salary</button>
+        )}
+        {employer && state.lastPayday === null && (
+          <button disabled={blocked} onClick={() => onAct("notice")}>Give notice</button>
+        )}
+        {employer && status === "closable" && (
+          <button className="primary" disabled={blocked} onClick={() => onAct("close")}>Take back the reserve</button>
+        )}
+      </footer>
+    </article>
+  );
+}
