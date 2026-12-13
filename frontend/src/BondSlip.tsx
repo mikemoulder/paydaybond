@@ -49,8 +49,8 @@ export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct }
       <p className="fine">
         {money(state.salary * BigInt(state.covered), state.payUnit)} in reserve.{" "}
         {state.lastPayday === null
-          ? `If the employer gives notice now, paydays up to ${shortDate(noticeUntil(state), state.period)} stay protected.`
-          : `Notice given. Paydays up to ${shortDate(state.lastPayday, state.period)} are protected.`}
+          ? `If the employer gives notice now, it stays locked until the ${shortDate(noticeUntil(state), state.period)} payday is settled.`
+          : `Notice given. It stays locked until the ${shortDate(state.lastPayday, state.period)} payday is settled.`}
       </p>
 
       <footer>
@@ -59,10 +59,10 @@ export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct }
             {worker ? "Claim my salary" : "Pay the worker from the reserve"}
           </button>
         )}
-        {status !== "closable" && (employer || status !== "missed") && (
+        {status !== "closable" && !(worker && !employer) && (
           <button className={status === "missed" ? "" : "primary"} disabled={blocked} onClick={() => onAct("pay")}>Pay salary</button>
         )}
-        {employer && state.lastPayday === null && (
+        {employer && state.lastPayday === null && status !== "missed" && (
           <button disabled={blocked} onClick={() => onAct("notice")}>Give notice</button>
         )}
         {employer && status === "closable" && (

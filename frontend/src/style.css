@@ -40,6 +40,7 @@ h1 { font: 750 clamp(2.4rem, 5.6vw, 4.1rem)/0.98 var(--display); letter-spacing:
 .example figcaption { margin-top: 2rem; color: var(--ink-soft); font-size: 0.9375rem; max-width: 30rem; }
 
 /* The strip: perforated stubs on a pink carbon undercopy. */
+.strip:has(.is-missed) { margin-bottom: 0.9rem; }
 .strip { list-style: none; padding: 0; display: flex; filter: drop-shadow(0.35rem 0.4rem 0 var(--undercopy)); }
 .stub { position: relative; flex: 1 1 0; min-width: 0; padding: 1rem 0.5rem 0.9rem 0.9rem; background: var(--slip); display: grid; gap: 0.15rem; border-left: 2px dotted var(--rule); }
 .stub:first-child { border-left: 0; border-radius: 0.375rem 0 0 0.375rem; }
