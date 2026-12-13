@@ -11,7 +11,7 @@ import {
 } from "@meshsdk/core";
 
 import { PaydayBonds } from "./bond.js";
-import { chainTime, devnetNetwork } from "./chain.js";
+import { chainTime, devnetNetwork, koiosProvider } from "./chain.js";
 import { ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
@@ -118,8 +118,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       : new YaciProvider(config.url);
   }
   if (config.kind === "koios") {
-    const prefix = { mainnet: "api", preprod: "preprod", preview: "preview" } as const;
-    return new KoiosProvider(prefix[config.network], config.token);
+    return koiosProvider(config.network, config.token);
   }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);

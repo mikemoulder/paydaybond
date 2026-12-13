@@ -3,6 +3,7 @@ import {
   type IFetcher,
   type ISubmitter,
   KoiosProvider,
+  type Network,
   type NetworkInput,
   type UTxO,
 } from "@meshsdk/core";
@@ -90,6 +91,18 @@ export async function devnetNetwork(provider: IFetcher): Promise<NetworkInput> {
     slotLengthMs,
     epochLength,
   });
+}
+
+/**
+ * Koios for a public network. Without a token none may be passed at all, though
+ * Mesh's types ask for one: Mesh turns an empty string into an `Authorization`
+ * header, Koios refuses it, and Mesh reports that as an address with no UTxOs.
+ */
+export function koiosProvider(network: Network, token: string): KoiosProvider {
+  const prefix = { mainnet: "api", preprod: "preprod", preview: "preview" } as const;
+  const host = prefix[network as keyof typeof prefix];
+  if (host === undefined) throw new Error(`Koios does not serve ${network}`);
+  return new KoiosProvider(host, (token || undefined) as string);
 }
 
 /** Amount of `unit` in a UTxO. */

@@ -1,10 +1,11 @@
-import { BlockfrostProvider, deserializeAddress, KoiosProvider, type NetworkInput, type TxWallet, YaciProvider } from "@meshsdk/core";
+import { BlockfrostProvider, deserializeAddress, type NetworkInput, type TxWallet, YaciProvider } from "@meshsdk/core";
 import {
   type Bond,
   type BondState,
   type ChainAccess,
   chainTime,
   devnetNetwork,
+  koiosProvider,
   PaydayBonds,
   type ProtocolParams,
   ProtocolSettings,
@@ -20,7 +21,7 @@ export const provider: ChainAccess = devnetUrl
   ? new YaciProvider(devnetUrl)
   : blockfrostKey
     ? new BlockfrostProvider(blockfrostKey)
-    : new KoiosProvider("preprod", (env.VITE_KOIOS_TOKEN ?? "").trim());
+    : koiosProvider("preprod", (env.VITE_KOIOS_TOKEN ?? "").trim());
 
 const network: NetworkInput = devnetUrl ? await devnetNetwork(provider) : "preprod";
 
