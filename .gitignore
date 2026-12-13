@@ -23,3 +23,18 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Logs and local tooling state
+*.log
+*.tsbuildinfo
+.devnet/
+
+# Secrets: any env file except the shared root .env and the examples
+frontend/.env
+*.skey
+
+# Markdown: README.md ships, and so does every .md file README.md links to.
+*.md
+!README.md
+# >>> lock-and-load: markdown linked from README.md (generated, do not edit)
+# <<< lock-and-load: markdown linked from README.md
