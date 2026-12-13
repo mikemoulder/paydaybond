@@ -1,4 +1,11 @@
-import { type IFetcher, type ISubmitter, KoiosProvider, type UTxO } from "@meshsdk/core";
+import {
+  customNetwork,
+  type IFetcher,
+  type ISubmitter,
+  KoiosProvider,
+  type NetworkInput,
+  type UTxO,
+} from "@meshsdk/core";
 
 import { bundledBlueprint } from "./blueprint.generated.js";
 
@@ -51,6 +58,38 @@ export async function chainTime(fetcher: IFetcher): Promise<number> {
   const time = Number(koios ? reply?.[0]?.block_time : reply?.time);
   if (!(time > 0)) throw new Error("The provider returned no latest block time");
   return time * 1000;
+}
+
+/**
+ * A local devnet as a network. It restarts with a new genesis, so its clock is
+ * read from it: slot and epoch length from the indexer's `/genesis` when it
+ * serves one (else 1 s slots), and the start from the latest block.
+ */
+export async function devnetNetwork(provider: IFetcher): Promise<NetworkInput> {
+  let slotLengthMs = 1000;
+  let epochLength = 432000;
+  let magic: number | undefined;
+  try {
+    const genesis = await provider.get("genesis");
+    if (Number(genesis?.slot_length) > 0) slotLengthMs = Number(genesis.slot_length) * 1000;
+    if (Number(genesis?.epoch_length) > 0) epochLength = Number(genesis.epoch_length);
+    if (Number.isSafeInteger(genesis?.network_magic)) magic = genesis.network_magic;
+  } catch {
+    // No genesis endpoint (Yaci Store): keep the devnet default of 1 s slots.
+  }
+  const block = await provider.get("blocks/latest");
+  const slot = Number(block?.slot);
+  const time = Number(block?.time);
+  if (!Number.isFinite(slot) || !Number.isFinite(time)) {
+    throw new Error("The devnet returned no latest block to derive its slot timing");
+  }
+  return customNetwork({
+    name: "devnet",
+    magic,
+    systemStart: time * 1000 - slot * slotLengthMs,
+    slotLengthMs,
+    epochLength,
+  });
 }
 
 /** Amount of `unit` in a UTxO. */

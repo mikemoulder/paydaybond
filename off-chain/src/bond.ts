@@ -211,6 +211,16 @@ export class PaydayBonds {
     return { address: changeAddress };
   }
 
+  /**
+   * Whether the wallet already lists an output of `txHash`. A transaction can be
+   * on chain before the wallet's coin list catches up, and one built in between
+   * spends coins that are gone.
+   */
+  async walletHas(txHash: string): Promise<boolean> {
+    const { utxos } = await this.builder.readPayer(this.wallet);
+    return utxos.some((u) => u.txHash === txHash);
+  }
+
   /** Every live bond. UTxOs without the state token are not bonds and are skipped. */
   async list(): Promise<Bond[]> {
     const utxos = await this.provider.fetchAddressUTxOs(this.address);
