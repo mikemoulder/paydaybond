@@ -7,8 +7,8 @@ import { type Bond, bondStatus, type PaydayBonds } from "./bond.js";
 // no permission and is trusted with nothing, because a claim can only pay the
 // worker. Anyone can run one, and two keepers racing cost each other nothing.
 
-/** Claims per transaction. Well inside the ledger's limits (see the README). */
-export const CLAIMS_PER_TX = 5;
+/** Claims per transaction. 16 fitted when measured; the rest is room for long token names. */
+export const CLAIMS_PER_TX = 10;
 
 export type Sweep = { claimed: string[]; failed: { bondId: string; reason: string }[] };
 

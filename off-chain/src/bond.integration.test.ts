@@ -278,7 +278,8 @@ if (required && indexerUrl !== "" && !hasBundledBlueprint()) {
     const attempt = async (parts: Parameters<TxBuilder["build"]>[0], who = stranger) => {
       await send(await builder.build(parts, { payer: who.wallet }));
     };
-    const refused = /script|validator|evaluat/i;
+    // The script ran and said no. A transaction that could not be built fails otherwise.
+    const refused = /script evaluation failed/i;
 
     // One payment for two bonds that owe the same worker the same amount.
     await expect(attempt([take(a!, mConStr0), take(b!, mConStr0), moved(a!, {}), moved(b!, {}), salary(a!, worker.address)], employer)).rejects.toThrow(refused);
