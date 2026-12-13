@@ -41,6 +41,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [clock, setClock] = useState(Date.now());
+  const [only, setOnly] = useState(sharedBond());
   const now = clock + (snapshot?.skew ?? 0);
 
   const refresh = useCallback(async () => {
@@ -62,6 +63,12 @@ export function App() {
       clearInterval(poll);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    const follow = () => setOnly(sharedBond());
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
 
   /** Build, sign, send and wait, with one status line the whole way. */
   async function run(done: string, build: () => Promise<BuiltTx>) {
@@ -89,7 +96,7 @@ export function App() {
     const bonds = protocol(session!.wallet);
     void run(DONE[action], () =>
       action === "pay" ? bonds.pay([bond])
-        : action === "claim" ? bonds.claim(bond)
+        : action === "claim" ? bonds.claim([bond])
           : action === "notice" ? bonds.giveNotice(bond)
             : bonds.close(bond));
   }
@@ -102,7 +109,7 @@ export function App() {
   const bonds = snapshot?.bonds ?? [];
   const mine = bonds.filter((b) => isEmployer(b.state, session) || isWorker(b.state, session));
   const payroll = mine.filter((b) => picked.has(b.state.bondId) && isEmployer(b.state, session));
-  const listed = view === "mine" ? mine : bonds;
+  const listed = only !== null ? bonds.filter((b) => b.state.bondId === only) : view === "mine" ? mine : bonds;
 
   async function runPayroll() {
     const ok = await run(`Payroll done. ${payroll.length} salaries paid in one transaction.`, () => protocol(session!.wallet).pay(payroll));
@@ -117,7 +124,7 @@ export function App() {
       </header>
 
       <main>
-        {session === null && <section className="intro">
+        {session === null && only === null && <section className="intro">
           <div>
             <h1>If payday is missed, the reserve pays you.</h1>
             <p>
@@ -128,11 +135,20 @@ export function App() {
           <Example now={now} />
         </section>}
 
-        <nav className="views" aria-label="Bonds">
+        {only !== null ? (
+          <section className="shared">
+            <h2>A salary bond on Cardano preprod</h2>
+            <p>Read live from the chain. Compare the worker's address with your own before you start work.</p>
+            <div>
+              <button onClick={() => void navigator.clipboard.writeText(location.href).then(() => setNotice({ tone: "good", text: "Link copied." }))}>Copy link</button>
+              <a href="#">See every bond</a>
+            </div>
+          </section>
+        ) : <nav className="views" aria-label="Bonds">
           <button aria-pressed={view === "all"} onClick={() => setView("all")}>Every bond</button>
           <button aria-pressed={view === "mine"} onClick={() => setView("mine")}>My bonds</button>
           <button aria-pressed={view === "open"} onClick={() => setView("open")}>Protect a salary</button>
-        </nav>
+        </nav>}
 
         <div aria-live="polite">
           {notice && (
@@ -149,8 +165,10 @@ export function App() {
           <Empty title="Could not read preprod" text={readError} action={<button onClick={() => void refresh()}>Try again</button>} />
         ) : !snapshot ? (
           <Empty title="Reading bonds from preprod" text="This takes a few seconds." />
-        ) : view === "open" ? (
-          <OpenBond snapshot={snapshot} now={now} busy={busy} connected={session !== null} onOpen={(t) => void open(t)} />
+        ) : only !== null && listed.length === 0 ? (
+          <Empty title="No live bond at this link" text="It may have ended, or the link may be wrong. Do not start work because of it." />
+        ) : view === "open" && only === null ? (
+          <OpenBond snapshot={snapshot} now={now} busy={busy} tokens={session?.tokens ?? new Map()} connected={session !== null} onOpen={(t) => void open(t)} />
         ) : listed.length === 0 ? (
           <Empty
             title={view === "mine" && !session ? "Connect a wallet to see your bonds" : "No bonds here yet"}
@@ -165,6 +183,7 @@ export function App() {
                 bond={bond}
                 now={now}
                 session={session}
+                shared={only !== null}
                 busy={busy}
                 selected={picked.has(bond.state.bondId)}
                 onSelect={() => setPicked((old) => {
@@ -180,7 +199,7 @@ export function App() {
 
         {payroll.length > 1 && (
           <div className="payroll">
-            <span>{payroll.length} salaries, {money(payroll.reduce((sum, b) => sum + b.state.salary, 0n), "lovelace")}</span>
+            <span>{payroll.length} salaries, {totals(payroll)}</span>
             <button className="primary" disabled={busy} onClick={() => void runPayroll()}>Run payroll in one transaction</button>
           </div>
         )}
@@ -193,6 +212,11 @@ export function App() {
   );
 }
 
+/** The bond named in the address bar, when someone followed a shared link. */
+function sharedBond(): string | null {
+  return /^#bond=([0-9a-f]{64})$/.exec(location.hash)?.[1] ?? null;
+}
+
 function Example({ now }: { now: number }) {
   // Illustrates a missed payday; live bonds are listed below.
   const start = useRef(now).current;
@@ -203,6 +227,13 @@ function Example({ now }: { now: number }) {
       <figcaption>Example: the first stub was missed, so the contract lets anyone send that salary to the worker. Two more stay locked.</figcaption>
     </figure>
   );
+}
+
+/** What a payroll run costs, one sum per asset. */
+function totals(bonds: Bond[]): string {
+  const sums = new Map<string, bigint>();
+  for (const { state } of bonds) sums.set(state.payUnit, (sums.get(state.payUnit) ?? 0n) + state.salary);
+  return [...sums].map(([unit, sum]) => money(sum, unit)).join(" and ");
 }
 
 function Empty({ title, text, action }: { title: string; text: string; action?: React.ReactNode }) {

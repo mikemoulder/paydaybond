@@ -13,7 +13,7 @@ const headline = {
   closable: () => "Every protected payday is settled",
 };
 
-export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct }: {
+export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct, shared }: {
   bond: Bond;
   now: number;
   session: Session | null;
@@ -21,6 +21,8 @@ export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct }
   selected: boolean;
   onSelect(): void;
   onAct(action: BondAction): void;
+  /** Show only this bond, at an address that can be shared. */
+  shared: boolean;
 }) {
   const { state } = bond;
   const status = bondStatus(state, now);
@@ -68,6 +70,7 @@ export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct }
         {employer && status === "closable" && (
           <button className="primary" disabled={blocked} onClick={() => onAct("close")}>Take back the reserve</button>
         )}
+        {!shared && <a className="share" href={`#bond=${state.bondId}`}>Open its page</a>}
       </footer>
     </article>
   );

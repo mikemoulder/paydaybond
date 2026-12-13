@@ -2,7 +2,7 @@ import { BOND_DEPOSIT, type BondTerms, checkTerms, openingFee } from "paydaybond
 import { type FormEvent, useState } from "react";
 
 import type { Snapshot } from "./chain";
-import { DAY, money, parseAda } from "./format";
+import { assetName, DAY, money, parseAmount } from "./format";
 import { PaydayStrip } from "./PaydayStrip";
 
 const SCHEDULES = [
@@ -12,15 +12,18 @@ const SCHEDULES = [
   { label: "Every 5 minutes (for testing)", period: 5 * 60_000, grace: 60_000 },
 ];
 
-export function OpenBond({ snapshot, now, busy, connected, onOpen }: {
+export function OpenBond({ snapshot, now, busy, tokens, connected, onOpen }: {
   snapshot: Snapshot;
   now: number;
   busy: boolean;
+  /** Tokens the wallet holds, as unit to amount. */
+  tokens: Map<string, bigint>;
   connected: boolean;
   onOpen(terms: BondTerms): void;
 }) {
   const [worker, setWorker] = useState("");
   const [salary, setSalary] = useState("10");
+  const [payUnit, setPayUnit] = useState("lovelace");
   const [covered, setCovered] = useState(2);
   const [schedule, setSchedule] = useState(3);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +32,7 @@ export function OpenBond({ snapshot, now, busy, connected, onOpen }: {
   const firstPayday = now + period;
   let amount = 0n;
   try {
-    amount = parseAda(salary);
+    amount = parseAmount(salary, payUnit);
   } catch {
     // Reported on submit.
   }
@@ -38,8 +41,12 @@ export function OpenBond({ snapshot, now, busy, connected, onOpen }: {
   function submit(event: FormEvent) {
     event.preventDefault();
     try {
-      const terms: BondTerms = { worker: worker.trim(), payUnit: "lovelace", salary: parseAda(salary), period, grace, firstPayday, covered };
+      const terms: BondTerms = { worker: worker.trim(), payUnit, salary: parseAmount(salary, payUnit), period, grace, firstPayday, covered };
       if (!/^addr_test1[a-z0-9]+$/.test(terms.worker)) throw new Error("Paste the worker's preprod address. It starts with addr_test1.");
+      const held = tokens.get(payUnit) ?? 0n;
+      if (payUnit !== "lovelace" && held < terms.salary * BigInt(covered)) {
+        throw new Error(`This wallet holds ${money(held, payUnit)}, less than the reserve needs.`);
+      }
       checkTerms(terms, snapshot.params, now);
       setError(null);
       onOpen(terms);
@@ -55,8 +62,15 @@ export function OpenBond({ snapshot, now, busy, connected, onOpen }: {
           Worker's address
           <input value={worker} onChange={(e) => setWorker(e.target.value)} placeholder="addr_test1..." spellCheck={false} autoComplete="off" />
         </label>
+        <label className="wide">
+          Pay in
+          <select value={payUnit} onChange={(e) => { setPayUnit(e.target.value); setSalary(e.target.value === "lovelace" ? "10" : "100"); }}>
+            <option value="lovelace">ada</option>
+            {[...tokens.keys()].map((unit) => <option key={unit} value={unit}>{assetName(unit)} ({unit.slice(0, 10)}...)</option>)}
+          </select>
+        </label>
         <label>
-          Salary per payday, in ada
+          {payUnit === "lovelace" ? "Salary per payday, in ada" : `Salary, in the smallest unit of ${assetName(payUnit)}`}
           <input value={salary} onChange={(e) => setSalary(e.target.value)} inputMode="decimal" />
         </label>
         <label>
@@ -76,9 +90,9 @@ export function OpenBond({ snapshot, now, busy, connected, onOpen }: {
       <div className="preview">
         <PaydayStrip state={{ nextPayday: firstPayday, period, grace, covered, lastPayday: null }} now={now} />
         <dl className="sums">
-          <div><dt>Locked as reserve</dt><dd>{money(reserve, "lovelace")}</dd></div>
+          <div><dt>Locked as reserve</dt><dd>{money(reserve, payUnit)}</dd></div>
           <div><dt>Refundable deposit</dt><dd>{money(BOND_DEPOSIT, "lovelace")}</dd></div>
-          <div><dt>Opening fee ({snapshot.params.feeBps / 100}%, once)</dt><dd>{money(openingFee(amount, covered, snapshot.params.feeBps), "lovelace")}</dd></div>
+          <div><dt>Opening fee ({snapshot.params.feeBps / 100}%, once)</dt><dd>{money(openingFee(amount, covered, snapshot.params.feeBps), payUnit)}</dd></div>
         </dl>
         <p className="fine">
           Pay each salary from this page, so the contract can see it. The reserve moves only if you miss a payday, and it comes back to you when you end the bond.

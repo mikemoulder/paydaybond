@@ -20,7 +20,7 @@ export function money(amount: bigint, unit: string): string {
   return `${(Number(amount) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 6 })} ada`;
 }
 
-function assetName(unit: string): string {
+export function assetName(unit: string): string {
   const bytes = (unit.slice(56).match(/../g) ?? []).map((h) => parseInt(h, 16));
   const text = String.fromCharCode(...bytes);
   return /^[\x20-\x7e]+$/.test(text) ? text : `${unit.slice(0, 8)}...`;
@@ -28,8 +28,15 @@ function assetName(unit: string): string {
 
 export const shortAddress = (a: string) => `${a.slice(0, 14)}...${a.slice(-6)}`;
 
-/** Ada typed by a person, as lovelace, without floating point. */
-export function parseAda(text: string): bigint {
+/** An amount typed by a person: ada as lovelace, a token as a whole number of its smallest unit. */
+export function parseAmount(text: string, unit: string): bigint {
+  if (unit === "lovelace") return parseAda(text);
+  if (!/^\d{1,18}$/.test(text.trim())) throw new Error("Enter the salary as a whole number.");
+  return BigInt(text.trim());
+}
+
+/** Ada as lovelace, without floating point. */
+function parseAda(text: string): bigint {
   const match = /^(\d{1,11})(?:\.(\d{1,6}))?$/.exec(text.trim());
   if (!match) throw new Error("Enter the salary as a number of ada, like 250 or 250.5.");
   return BigInt(match[1]!) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));

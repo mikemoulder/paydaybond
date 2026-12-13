@@ -64,7 +64,7 @@ export function installedWallets(): { id: string; name: string; icon: string }[]
     .map(([id, w]) => ({ id, name: w.name, icon: w.icon }));
 }
 
-export type Session = { wallet: TxWallet; address: string; keyHash: string; name: string };
+export type Session = { wallet: TxWallet; tokens: Map<string, bigint>; address: string; keyHash: string; name: string };
 
 export async function connectWallet(id: string): Promise<Session> {
   const injected = (window as { cardano?: Record<string, InjectedWallet> }).cardano?.[id];
@@ -73,8 +73,9 @@ export async function connectWallet(id: string): Promise<Session> {
   if ((await wallet.getNetworkId()) !== 0) {
     throw new Error(`Switch ${injected.name} to the preprod testnet, then connect again.`);
   }
-  const { address } = await protocol(wallet).account();
-  return { wallet, address, keyHash: deserializeAddress(address).pubKeyHash, name: injected.name };
+  const bonds = protocol(wallet);
+  const [{ address }, tokens] = await Promise.all([bonds.account(), bonds.tokens()]);
+  return { wallet, tokens, address, keyHash: deserializeAddress(address).pubKeyHash, name: injected.name };
 }
 
 export const isEmployer = (s: BondState, who: Session | null) => who?.keyHash === s.employer.hash;
