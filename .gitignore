@@ -28,6 +28,8 @@ Thumbs.db
 *.log
 *.tsbuildinfo
 yaci-cli.history
+deployments/devnet.json
+frontend/dist/
 on-chain/plutus.json
 .devnet/
 

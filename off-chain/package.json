@@ -1,7 +1,7 @@
 {
   "name": "paydaybond-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for paydaybond — importable as a library",
+  "description": "Payday bond transactions and contracts-library Settings bindings, importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
