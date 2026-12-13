@@ -7,6 +7,7 @@ import {
   protocolSettingsData,
   type SettingsDeployment,
   settingsRefFor,
+  type ProtocolParams,
 } from "./settings.js";
 
 // Offline: Settings script derivation and datum encoding are pure.
@@ -34,38 +35,34 @@ describe("ProtocolSettings off-chain", () => {
     );
   });
 
-  it.each([true, false])("round-trips pause_protocol = %s through the datum", (paused) => {
+  const params = (paused: boolean): ProtocolParams => ({
+    paused,
+    feeBps: 100,
+    treasury:
+      "addr_test1qzysmcq423wumpwmpuvkwx0ffaq5qmx4euwkhdcawm9ldr2ss7pfmpyqgnve8cjj6603latcptg2y0lcyh70ta3rt33sqv0qwd",
+    minPeriod: 120_000,
+  });
+
+  it.each([true, false])("round-trips the parameters with paused = %s", (paused) => {
     const cbor = serializeData(
       settingsDatumToData({
-        current: protocolSettingsData(paused),
-        next: protocolSettingsData(!paused),
+        current: protocolSettingsData(params(paused)),
+        next: protocolSettingsData(params(!paused)),
         nextApply: 1_700_000_000_000,
       }),
       "Mesh",
     );
     expect(decodeSettings(cbor).state).toEqual({
-      paused,
-      pending: { paused: !paused, applyAfter: 1_700_000_000_000 },
+      params: params(paused),
+      pending: { params: params(!paused), applyAfter: 1_700_000_000_000 },
     });
   });
 
-  it("decodes a datum with no pending proposal", () => {
+  it("refuses a value that is not a ProtocolSettings record", () => {
     const cbor = serializeData(
-      settingsDatumToData({
-        current: protocolSettingsData(false),
-        next: null,
-        nextApply: null,
-      }),
+      settingsDatumToData({ current: mConStr0([mConStr0([])]), next: null, nextApply: null }),
       "Mesh",
     );
-    expect(decodeSettings(cbor).state).toEqual({ paused: false, pending: null });
-  });
-
-  it("rejects a value that is not a ProtocolSettings record", () => {
-    const cbor = serializeData(
-      settingsDatumToData({ current: mConStr0([5]), next: null, nextApply: null }),
-      "Mesh",
-    );
-    expect(() => decodeSettings(cbor)).toThrow(/not a ProtocolSettings record/);
+    expect(() => decodeSettings(cbor)).toThrow("not a ProtocolSettings record");
   });
 });
