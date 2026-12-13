@@ -1,0 +1,14 @@
+# Frontend component (React + Vite). Links ../off-chain, which must be built
+# first; the root Justfile does that.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+dev: _install
+    @npm run --silent dev
+
+build: _install
+    @npm run --silent build
+
+clean:
+    @rm -rf node_modules dist
