@@ -78,8 +78,9 @@ transaction for all ten, and each payment is tied to its own bond, so nobody can
 be skipped by mistake and still be marked as paid.
 
 **A DAO with paid contributors.** Contributors know that a late or failed vote can
-leave them unpaid. The employer of a bond can be a script, so the DAO's treasury
-can open one. A vote that stalls no longer stops this month's salary.
+leave them unpaid. The contract accepts a script as the employer, so a DAO's
+treasury can stand behind a bond, and a vote that stalls no longer stops this
+month's salary. The app opens bonds from normal wallets only, for now.
 
 **A domestic worker or tutor paid weekly.** Small amounts, short periods, one or
 two weeks covered. The worker does not need to understand contracts. A keeper
@@ -249,8 +250,8 @@ plays employer and worker in this one.
   the shortest pay period. Every opening reads it as a reference input
   ([on chain](on-chain/lib/protocol_settings.ak),
   [off chain](off-chain/src/settings.ts)). Employer and worker signatures go
-  through its `authorization` module, so an employer can also be a script, such
-  as a multisig or a DAO.
+  through its `authorization` module, so the contract also accepts a
+  script as employer, such as a multisig or a DAO.
 - **[Aiken](on-chain)** for the validator, **[Mesh](off-chain)** for transactions,
   **[Yaci DevKit](devnet)** for the local node.
 
