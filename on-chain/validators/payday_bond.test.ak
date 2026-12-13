@@ -1,5 +1,7 @@
+use aiken/collection/list
 use aiken/fuzz
 use aiken/interval
+use aiken/math
 use cardano/address.{Address, Pointer, Script, VerificationKey}
 use cardano/assets.{add, from_asset, from_lovelace}
 use cardano/transaction.{InlineDatum, Input, Output, Transaction}
@@ -721,4 +723,95 @@ test prop_fee_is_rounded_up(
 test prop_notice_always_outlasts_the_cover(covered via fuzz.int_between(1, 24)) {
   let d = BondDatum { ..f.datum(), covered }
   bond.notice_until(d) >= d.next_payday + covered * d.period
+}
+
+// ------------------------------- Whole lives ---------------------------------
+// Each property walks a bond through a random history and checks every step with
+// the real validator, then checks what must be true of the bond it ends with.
+
+/// One payday: paid on time, or missed and claimed. `None` once the bond ended.
+fn step(d: BondDatum, paid: Bool) -> Option<BondDatum> {
+  let next_payday = d.next_payday + d.period
+  if paid {
+    expect pay(d, f.pay_tx(d))
+    Some(BondDatum { ..d, next_payday })
+  } else if d.covered > 1 {
+    expect claim(d, f.claim_tx(d))
+    Some(BondDatum { ..d, next_payday, covered: d.covered - 1 })
+  } else {
+    expect last_claim(d, f.last_claim_tx(d))
+    None
+  }
+}
+
+fn live(d: BondDatum, history: List<Bool>) -> Option<BondDatum> {
+  when history is {
+    [] -> Some(d)
+    [paid, ..rest] ->
+      when step(d, paid) is {
+        Some(next) -> live(next, rest)
+        None -> None
+      }
+  }
+}
+
+fn misses(history: List<Bool>) -> Int {
+  list.count(history, fn(paid) { !paid })
+}
+
+test prop_any_history_pays_every_payday(
+  case via fuzz.both(
+    fuzz.int_between(1, 6),
+    fuzz.list_between(fuzz.bool(), 0, 8),
+  ),
+) {
+  let (covered, history) = case
+  let d = BondDatum { ..f.datum(), covered }
+  when live(d, history) is {
+    // Alive: one payday settled per step, and the reserve fell by misses only.
+    Some(end) -> and {
+        end.next_payday == d.next_payday + list.length(history) * d.period,
+        end.covered == covered - misses(history),
+        end.covered >= 1,
+        end.worker == d.worker && end.salary == d.salary,
+      }
+    // Ended: only because every covered salary reached the worker.
+    None -> misses(history) >= covered
+  }
+}
+
+test prop_no_exit_before_the_notice_runs_out(
+  case via fuzz.both(fuzz.int_between(1, 5), fuzz.int_between(0, 5)),
+) {
+  let (covered, paid) = case
+  let open_bond = BondDatum { ..f.datum(), covered }
+  expect notice(open_bond, f.notice_tx(open_bond))
+  let noticed = BondDatum {
+    ..open_bond,
+    last_payday: Some(bond.notice_until(open_bond)),
+  }
+  let settled = math.min(paid, covered + 1)
+  expect Some(d) = live(noticed, list.repeat(True, settled))
+  // The way out opens after `covered + 1` paydays, not one sooner.
+  spend(d, Close, f.close_tx(d)) == ( settled == covered + 1 )
+}
+
+test prop_reserve_never_pays_anyone_else(thief via fuzz.bytearray_fixed(28)) {
+  let d = f.datum()
+  let out = f.salary_output(d, f.own_ref())
+  let stolen = Output { ..out, address: address.from_verification_key(thief) }
+  let tx = f.claim_tx(d)
+  expect [kept, _] = tx.outputs
+  !claim(d, Transaction { ..tx, outputs: [kept, stolen] })
+}
+
+test prop_reserve_cannot_be_skimmed(skim via fuzz.int_between(1, f.salary)) {
+  let d = f.datum()
+  let tx = f.claim_tx(d)
+  expect [kept, paid] = tx.outputs
+  let short = Output {
+    ..kept,
+    value: add(kept.value, f.usd, f.usd_name, -skim),
+  }
+  !claim(d, Transaction { ..tx, outputs: [short, paid] })
 }
