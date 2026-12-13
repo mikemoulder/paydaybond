@@ -1,21 +1,24 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
   customNetwork,
+  KoiosProvider,
   MeshWallet,
   type NetworkInput,
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
-import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
+import { PaydayBonds } from "./bond.js";
+import { chainTime } from "./chain.js";
+import { ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
 // Settings deployment, and wiring up a provider + wallet. Importing this in a
 // browser bundle would pull in `node:fs` (via dotenv); frontends import the
-// package root ("." → ./contract + ./settings), which already carries the
+// package root ("." → ./bond + ./settings), which already carries the
 // bundled blueprint, and build their own BrowserWallet.
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
@@ -32,15 +35,17 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
-//     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+//   • INDEXER_URL absent → a public network, through the first of these that is
+//     set: BLOCKFROST_PROJECT_ID, DEMETER_API_KEY, else Koios, whose free tier
+//     needs no key (KOIOS_TOKEN raises its limits).
+export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; url: string }
+  | { kind: "koios"; network: Network; token: string };
 
-export type GiftCardEnv = {
+export type BondEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -48,7 +53,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: BondEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -58,9 +63,8 @@ export type EnvResult =
  * already set in `process.env`.
  *
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
- * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
- * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
- * default preview).
+ * Connecting to a public network: requires MNEMONIC; a provider key is optional.
+ * CARDANO_NETWORK is preview, preprod or mainnet (default preprod).
  */
 export function loadEnv(
   envFiles = ["../.env", ".env.local", ".env"],
@@ -69,7 +73,7 @@ export function loadEnv(
     if (existsSync(path)) loadDotenv({ path, override: false });
   }
 
-  const network = (process.env.CARDANO_NETWORK ?? "preview") as Network;
+  const network = (process.env.CARDANO_NETWORK ?? "preprod") as Network;
   const mnemonicRaw = process.env.MNEMONIC ?? "";
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 
@@ -83,12 +87,12 @@ export function loadEnv(
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else {
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
-    provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
-    };
+    const demeterKey = (process.env.DEMETER_API_KEY ?? "").trim();
+    const blockfrostKey = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
+    const known = network in NETWORK_IDS ? network : "preprod";
+    if (blockfrostKey) provider = { kind: "blockfrost", url: blockfrostKey };
+    else if (demeterKey) provider = { kind: "blockfrost", url: demeterUrl(known, demeterKey) };
+    else provider = { kind: "koios", network: known, token: (process.env.KOIOS_TOKEN ?? "").trim() };
   }
 
   // A signing wallet is needed in both modes.
@@ -114,6 +118,10 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
+  if (config.kind === "koios") {
+    const prefix = { mainnet: "api", preprod: "preprod", preview: "preview" } as const;
+    return new KoiosProvider(prefix[config.network], config.token);
+  }
   // A URL (not a project id) selects Mesh's custom-endpoint mode.
   return new BlockfrostProvider(config.url);
 }
@@ -126,7 +134,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: BondEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -158,29 +166,34 @@ export async function resolveNetwork(
 }
 
 /**
- * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe; it is per network, and
- * a reset devnet needs a fresh `just settings-init`.
+ * Where the Settings deployment is persisted, one file per network. It names
+ * public chain data only, so the preprod one is committed and the frontend
+ * reads it. A devnet's is throwaway.
  */
-export const DEPLOYMENT_FILE = "settings.json";
+export function deploymentFile(env: BondEnv): string {
+  return env.provider.kind === "yaci"
+    ? "../deployments/devnet.json"
+    : `../deployments/${env.network}.json`;
+}
 
-export function loadDeployment(path = DEPLOYMENT_FILE): SettingsDeployment | null {
+export function loadDeployment(path: string): SettingsDeployment | null {
   if (!existsSync(path)) return null;
   return JSON.parse(readFileSync(path, "utf-8")) as SettingsDeployment;
 }
 
 export function saveDeployment(
   deployment: SettingsDeployment,
-  path = DEPLOYMENT_FILE,
+  path: string,
 ): void {
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
 }
 
 /**
- * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
+ * Wire up a provider (see `loadEnv`) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
-export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
+export async function createWalletFromEnv(env: BondEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -199,16 +212,12 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
   return { wallet, provider };
 }
 
-/**
- * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience; a frontend constructs
- * ProtocolSettings / GiftCardContract directly with its own wallet.
- */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
+/** Wire up the provider, the wallet, the Settings instance and the bonds bound to it. */
+export async function connectFromEnv(options: {
+  env: BondEnv;
   deployment: SettingsDeployment;
 }): Promise<{
-  contract: GiftCardContract;
+  bonds: PaydayBonds;
   settings: ProtocolSettings;
   wallet: MeshWallet;
   provider: ChainProvider;
@@ -216,16 +225,9 @@ export async function createGiftCardContractFromEnv(options: {
   const { env, deployment } = options;
   const { wallet, provider } = await createWalletFromEnv(env);
   const network = await resolveNetwork(env, provider);
-
   const settings = new ProtocolSettings({ provider, wallet, network, deployment });
-  const contract = new GiftCardContract({
-    provider,
-    network,
-    wallet,
-    settings: settings.ref,
-  });
-
-  return { contract, settings, wallet, provider };
+  const bonds = new PaydayBonds({ provider, network, wallet, settings });
+  return { bonds, settings, wallet, provider };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -280,7 +282,7 @@ export async function waitUntil(
 
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
- * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
+ * wallet has something to spend. No-op on a public network (use a pre-funded wallet
  * there). Requires YACI_ADMIN_URL to have been published to ../.env by the
  * devnet's `just dev`.
  *
