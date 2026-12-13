@@ -38,6 +38,15 @@ export function BondSlip({ bond, now, session, busy, selected, onSelect, onAct, 
           <p className="who">
             {money(state.salary, state.payUnit)} to {worker ? "you" : shortAddress(state.worker)}
           </p>
+          {shared && (
+            <dl className="proof">
+              <div><dt>Worker</dt><dd>{state.worker}</dd></div>
+              {state.payUnit !== "lovelace" && (
+                // A token's name can be copied. Its policy id cannot.
+                <div><dt>Token policy id. Check it with the token's issuer, since names can be copied</dt><dd>{state.payUnit.slice(0, 56)}</dd></div>
+              )}
+            </dl>
+          )}
         </div>
         {employer && status !== "closable" && (
           <label className="pick">

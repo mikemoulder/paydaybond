@@ -56,7 +56,7 @@ export function OpenBond({ snapshot, now, busy, tokens, connected, onOpen }: {
   }
 
   return (
-    <form className="open-form" onSubmit={submit} noValidate>
+    <form className="open-form" onSubmit={submit} onChange={() => setError(null)} noValidate>
       <div className="fields">
         <label className="wide">
           Worker's address

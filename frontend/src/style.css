@@ -77,6 +77,9 @@ h2, h3 { font: 700 1.5rem/1.15 var(--display); letter-spacing: -0.01em; font-var
 .fine { color: var(--ink-soft); font-size: 0.9375rem; max-width: 44rem; }
 .slip footer { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 
+.proof { display: grid; gap: 0.6rem; margin-top: 0.8rem; }
+.proof dt { color: var(--ink-soft); font-size: 0.9375rem; }
+.proof dd { font-weight: 600; overflow-wrap: anywhere; }
 .share { align-self: center; font-weight: 600; padding-inline: 0.4rem; }
 .shared { display: grid; gap: 0.6rem; padding-block: 1.5rem 2rem; }
 .shared h2 { font-size: 2.25rem; }
