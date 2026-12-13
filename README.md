@@ -11,9 +11,11 @@ the worker. No oracle, no committee and no dispute process.
 
 ## Team
 
+**Ortiz Labs**
+
 - Michael Ogundeji ([@mikemoulder](https://github.com/mikemoulder))
 
-**Live on preprod.** A payday has already been missed there, and
+**[Open the app](https://paydaybond.pages.dev)**, live on preprod. A payday has already been missed there, and
 [the reserve paid the worker](https://preprod.cardanoscan.io/transaction/a2e2dec4b0651a9cb681bdb540e2bb10b77be77ba32c751efc8244ed5f7f1750).
 
 Contents: [the problem](#the-problem) | [how it works](#how-it-works) |
@@ -97,7 +99,8 @@ hour with changing amounts, and employers who cannot lock even one salary.
 
 ## Try it
 
-You need Node 22 and [`just`](https://just.systems). This runs the app against
+The app is hosted at **[paydaybond.pages.dev](https://paydaybond.pages.dev)**. To run
+it yourself you need Node 22 and [`just`](https://just.systems). This runs against
 preprod with no key and no Aiken:
 
 ```bash
