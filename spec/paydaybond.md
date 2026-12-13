@@ -82,7 +82,8 @@ A change is proposed, then applied after a delay chosen at launch.
 - **A late claim can still be lost to a late payment.** Both pay the worker the
   same salary, so the worker does not lose by it.
 - **Someone has to send the claim.** The contract cannot start a transaction. The
-  worker, a friend or a bot can, for the network fee.
+  worker can, anyone else can, and the keeper (`off-chain/src/keeper.ts`) does it
+  unasked for as long as somebody runs one.
 - **Protection is as deep as the reserve.** Two covered salaries protect two
   missed paydays. After that the bond is over.
 - **The bond does not judge work.** It guarantees that an agreed salary arrives.
@@ -97,5 +98,6 @@ A change is proposed, then applied after a delay chosen at launch.
 
 `on-chain/validators/payday_bond.test.ak` starts from a valid transaction for
 each action and changes one thing at a time. Property tests cover random salaries,
-paydays and fees. `off-chain/src/bond.integration.test.ts` runs whole bond lives
-on a local node.
+paydays and fees, and walk bonds through random histories of paid and missed
+paydays. `off-chain/src/bond.integration.test.ts` runs whole bond lives on a local
+node and hands the compiled script hostile transactions built without the library.
