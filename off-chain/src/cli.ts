@@ -13,6 +13,7 @@ import {
   waitForTx,
   waitUntil,
 } from "./node.js";
+import { sweep } from "./keeper.js";
 import { launchSettings, type ProtocolParams } from "./settings.js";
 import type { BuiltTx } from "@meshsdk/core";
 
@@ -23,9 +24,10 @@ const USAGE = `Commands:
   settings-init [feeBps] [minPeriodSeconds]   launch Settings (default 100, 120)
   pause | unpause                             stop or allow new bonds
   list                                        every live bond
-  open <worker> <ada> <periodSeconds> <graceSeconds> <paydays>
+  open <worker> <amount> <periodSeconds> <graceSeconds> <paydays> [token]
   pay <bondId> [bondId ...]                   pay the next payday, in one transaction
-  claim <bondId>                              pay a missed payday from the reserve
+  claim <bondId> [bondId ...]                 pay missed paydays from the reserves
+  keeper [seconds]                            claim every missed payday, once or on repeat
   notice <bondId>                             announce the last protected payday
   close <bondId>                              take the reserve back after the notice`;
 
@@ -98,6 +100,24 @@ function describe({ state, utxo }: Bond, now: number): string {
   ].join("\n");
 }
 
+/** Sweep once, or every `seconds` until stopped. A failed round is reported and retried. */
+async function keep(c: Connection, seconds: number | null): Promise<void> {
+  if (seconds !== null && !(seconds >= 5)) throw new Error("Give at least 5 seconds between rounds.");
+  for (;;) {
+    try {
+      const { claimed, failed } = await sweep(c.bonds, await chainTime(c.provider), (built) =>
+        send(c, "Claimed from the reserve.", built));
+      console.log(`${new Date().toISOString()}  ${claimed.length} claimed, ${failed.length} failed`);
+      for (const f of failed) console.log(`  ${f.bondId}: ${f.reason}`);
+    } catch (error) {
+      if (seconds === null) throw error;
+      console.error(`Round failed, trying again: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (seconds === null) return;
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+  }
+}
+
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const bondId = args[0] ?? "";
@@ -123,13 +143,14 @@ async function main(): Promise<void> {
       return;
     }
     case "open": {
-      const [worker, ada, period, grace, covered] = args;
+      const [worker, amount, period, grace, covered, token] = args;
       if (covered === undefined) throw new Error(USAGE);
       const c = await connect();
       const terms: BondTerms = {
         worker: worker!,
-        payUnit: "lovelace",
-        salary: BigInt(Math.round(Number(ada) * 1e6)),
+        payUnit: token ?? "lovelace",
+        // Ada is given in ada. A token (policy id + hex name) in its smallest unit.
+        salary: token ? BigInt(amount!) : BigInt(Math.round(Number(amount) * 1e6)),
         period: Number(period) * 1000,
         grace: Number(grace) * 1000,
         firstPayday: (await chainTime(c.provider)) + Number(period) * 1000,
@@ -145,8 +166,11 @@ async function main(): Promise<void> {
     }
     case "claim": {
       const c = await connect();
-      return send(c, "Paid the missed payday from the reserve.", await c.bonds.claim(await c.bonds.find(bondId)));
+      const chosen = await Promise.all(args.map((id) => c.bonds.find(id)));
+      return send(c, `Paid ${chosen.length} missed paydays from the reserves.`, await c.bonds.claim(chosen));
     }
+    case "keeper":
+      return keep(await connect(), args[0] === undefined ? null : Number(args[0]));
     case "notice": {
       const c = await connect();
       return send(c, "Notice given.", await c.bonds.giveNotice(await c.bonds.find(bondId)));

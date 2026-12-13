@@ -1,11 +1,35 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
-import { type BuiltTx, MeshWallet, type NetworkInput, YaciProvider } from "@meshsdk/core";
+import {
+  type BuiltTx,
+  deserializeAddress,
+  MeshWallet,
+  mConStr0,
+  mConStr1,
+  mConStr3,
+  mint,
+  type NetworkInput,
+  output,
+  resolveNativeScriptHash,
+  spend,
+  TxBuilder,
+  validity,
+  YaciProvider,
+} from "@meshsdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { bondStatus, type BondTerms, claimableFrom, PaydayBonds } from "./bond.js";
-import { chainTime, hasBundledBlueprint } from "./chain.js";
+import {
+  type Bond,
+  bondDatum,
+  bondScript,
+  bondStatus,
+  type BondTerms,
+  claimableFrom,
+  PaydayBonds,
+} from "./bond.js";
+import { chainTime, hasBundledBlueprint, LANGUAGE_VERSION } from "./chain.js";
+import { sweep } from "./keeper.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
 import { launchSettings, ProtocolSettings } from "./settings.js";
 
@@ -120,13 +144,13 @@ if (required && indexerUrl !== "" && !hasBundledBlueprint()) {
     expect(paid.state.covered).toBe(1);
 
     // Nobody can touch the reserve early.
-    await expect(stranger.bonds.claim(paid)).rejects.toThrow("not missed yet");
+    await expect(stranger.bonds.claim([paid])).rejects.toThrow("not missed yet");
 
     // The employer stops paying. A stranger triggers the payout; the worker gets
     // the salary and the deposit, and the bond is gone.
     await waitUntil(provider, claimableFrom(paid.state) + 2_000);
     expect(bondStatus(paid.state, await chainTime(provider))).toBe("missed");
-    const claimHash = await send(await stranger.bonds.claim(paid));
+    const claimHash = await send(await stranger.bonds.claim([paid]));
     expect(await paidTo(worker.address, claimHash)).toBe(103_000_000n);
     expect((await employer.bonds.list()).some((b) => b.state.bondId === bondId)).toBe(false);
   }, 400_000);
@@ -168,9 +192,114 @@ if (required && indexerUrl !== "" && !hasBundledBlueprint()) {
     for (const left of [1, 0]) {
       const bond = await stranger.bonds.find(bondId);
       await waitUntil(provider, claimableFrom(bond.state) + 2_000);
-      await send(await stranger.bonds.claim(bond));
+      await send(await stranger.bonds.claim([bond]));
       if (left > 0) expect((await stranger.bonds.find(bondId)).state.covered).toBe(left);
     }
     await expect(stranger.bonds.find(bondId)).rejects.toThrow("No live bond");
+  }, 400_000);
+
+  it("pays a token salary, and a keeper claims several bonds at once", async () => {
+    const mintScript = {
+      type: "all" as const,
+      scripts: [{ type: "sig" as const, keyHash: deserializeAddress(employer.address).pubKeyHash }],
+    };
+    const policyId = resolveNativeScriptHash(mintScript);
+    const unit = policyId + Buffer.from("USDX").toString("hex");
+    const builder = new TxBuilder({ network, provider });
+    await send(await builder.build(
+      [
+        mint.native({ script: mintScript, assets: { [Buffer.from("USDX").toString("hex")]: 1_000_000n } }),
+        output({ address: employer.address, value: { [unit]: 1_000_000n } }),
+      ],
+      { payer: employer.wallet },
+    ));
+    expect((await employer.bonds.tokens()).get(unit)).toBe(1_000_000n);
+
+    const ids: string[] = [];
+    for (const payUnit of [unit, "lovelace"]) {
+      const { built, bondId } = await employer.bonds.open(
+        await terms({ payUnit, salary: payUnit === unit ? 1_500n : 50_000_000n, covered: 2, grace: 0 }),
+      );
+      await send(built);
+      ids.push(bondId);
+    }
+    const later = await employer.bonds.find(ids[1]!);
+    await waitUntil(provider, claimableFrom(later.state) + 2_000);
+
+    const sent: string[] = [];
+    const { claimed, failed } = await sweep(stranger.bonds, await chainTime(provider), async (built) => {
+      sent.push(await send(built));
+    });
+    expect(failed).toEqual([]);
+    expect(claimed).toEqual(expect.arrayContaining(ids));
+    expect(sent).toHaveLength(1);
+    const toWorker = (await provider.fetchUTxOs(sent[0]!)).filter((u) => u.output.address === worker.address);
+    expect(toWorker.some((u) => u.output.amount.some((a) => a.unit === unit && a.quantity === "1500"))).toBe(true);
+    for (const id of ids) expect((await employer.bonds.find(id)).state.covered).toBe(1);
+  }, 400_000);
+
+  // The builders refuse bad transactions before they are built. These go around
+  // the builders and hand the compiled script a hostile transaction directly.
+  it("refuses hostile transactions in the compiled script itself", async () => {
+    const opened: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const { built, bondId } = await employer.bonds.open(
+        await terms({ covered: 2, period: 600_000, firstPayday: (await chainTime(provider)) + 25_000, grace: 0 }),
+      );
+      await send(built);
+      opened.push(bondId);
+    }
+    const [a, b] = await Promise.all(opened.map((id) => employer.bonds.find(id)));
+    const script = { code: bondScript(employer.settings.ref), version: LANGUAGE_VERSION };
+    const builder = new TxBuilder({ network, provider });
+    const tag = (bond: Bond) =>
+      ({ type: "inline" as const, data: mConStr0([bond.utxo.input.txHash, bond.utxo.input.outputIndex]) });
+    const moved = (bond: Bond, over: object) => output({
+      label: `bond-${bond.state.bondId}`,
+      address: employer.bonds.address,
+      value: bond.utxo.output.amount,
+      datum: { type: "inline", data: bondDatum({ ...bond.state, nextPayday: bond.state.nextPayday + bond.state.period, ...over }) },
+    });
+    const take = (bond: Bond, action: typeof mConStr0, worker = "worker") => spend.plutus({
+      utxo: bond.utxo,
+      script,
+      redeemer: { data: (tx) => action([tx.output(`bond-${bond.state.bondId}`), tx.output(worker)]) },
+    });
+    const salary = (bond: Bond, address: string, label = "worker") =>
+      output({ label, address, value: { lovelace: bond.state.salary }, datum: tag(bond) });
+    const lessOne = (bond: Bond) => bond.utxo.output.amount.map((x) =>
+      x.unit === "lovelace" ? { ...x, quantity: (BigInt(x.quantity) - bond.state.salary).toString() } : x);
+    const claimed = (bond: Bond) => output({
+      label: `bond-${bond.state.bondId}`,
+      address: employer.bonds.address,
+      value: lessOne(bond),
+      datum: { type: "inline", data: bondDatum({ ...bond.state, nextPayday: bond.state.nextPayday + bond.state.period, covered: 1 }) },
+    });
+    const attempt = async (parts: Parameters<TxBuilder["build"]>[0], who = stranger) => {
+      await send(await builder.build(parts, { payer: who.wallet }));
+    };
+    const refused = /script|validator|evaluat/i;
+
+    // One payment for two bonds that owe the same worker the same amount.
+    await expect(attempt([take(a!, mConStr0), take(b!, mConStr0), moved(a!, {}), moved(b!, {}), salary(a!, worker.address)], employer)).rejects.toThrow(refused);
+    // A salary one lovelace short.
+    await expect(attempt([take(a!, mConStr0), moved(a!, {}), output({ label: "worker", address: worker.address, value: { lovelace: a!.state.salary - 1n }, datum: tag(a!) })], employer)).rejects.toThrow(refused);
+    // Paying on time while rewriting the worker's address for next time.
+    await expect(attempt([take(a!, mConStr0), moved(a!, { worker: stranger.address }), salary(a!, worker.address)], employer)).rejects.toThrow(refused);
+    // The employer walking away with the reserve.
+    await expect(attempt([
+      spend.plutus({ utxo: a!.utxo, script, redeemer: { data: mConStr3([]) } }),
+      mint.plutus({ script, redeemer: { data: mConStr1([]) }, assets: { [a!.state.bondId]: -1n } }),
+    ], employer)).rejects.toThrow(refused);
+
+    await waitUntil(provider, claimableFrom(b!.state) + 2_000);
+    const from = await chainTime(provider);
+    // A real missed payday, with the salary sent to the claimer instead.
+    await expect(attempt([take(a!, mConStr1), claimed(a!), salary(a!, stranger.address), validity({ from })])).rejects.toThrow(refused);
+    // A real missed payday, claimed without proving the time.
+    await expect(attempt([take(a!, mConStr1), claimed(a!), salary(a!, worker.address)])).rejects.toThrow(refused);
+    // The same transaction without the attack goes through, so the refusals above are the script's.
+    await attempt([take(a!, mConStr1), claimed(a!), salary(a!, worker.address), validity({ from })]);
+    expect((await stranger.bonds.find(opened[0]!)).state.covered).toBe(1);
   }, 400_000);
 });

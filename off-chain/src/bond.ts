@@ -221,6 +221,18 @@ export class PaydayBonds {
     return utxos.some((u) => u.txHash === txHash);
   }
 
+  /** Every token the connected wallet holds, with ada left out, as unit to amount. */
+  async tokens(): Promise<Map<string, bigint>> {
+    const { utxos } = await this.builder.readPayer(this.wallet);
+    const held = new Map<string, bigint>();
+    for (const utxo of utxos) {
+      for (const [unit, amount] of Object.entries(utxo.value)) {
+        if (unit !== "lovelace") held.set(unit, (held.get(unit) ?? 0n) + BigInt(amount as bigint));
+      }
+    }
+    return held;
+  }
+
   /** Every live bond. UTxOs without the state token are not bonds and are skipped. */
   async list(): Promise<Bond[]> {
     const utxos = await this.provider.fetchAddressUTxOs(this.address);
@@ -325,47 +337,46 @@ export class PaydayBonds {
   }
 
   /**
-   * Pay a missed payday out of the reserve. Anyone may send this; the money can
-   * only go to the worker. The last covered payday also ends the bond.
+   * Pay the missed payday of one or more bonds out of their reserves. Anyone may
+   * send this; the money can only go to the workers. The last covered payday of a
+   * bond also ends it. Each payment is tagged like in `pay`, so claims batch too.
    */
-  async claim({ state, utxo }: Bond): Promise<BuiltTx> {
+  async claim(bonds: Bond[]): Promise<BuiltTx> {
+    if (bonds.length === 0) throw new Error("Choose at least one bond to claim.");
     const now = await chainTime(this.provider);
-    if (bondStatus(state, now) !== "missed") {
-      throw new Error("This payday is not missed yet. The grace period has to run out first.");
-    }
-    const last = state.covered === 1;
-    const token = this.policyId + state.bondId;
-    const worker = {
-      label: "worker",
-      address: state.worker,
-      datum: { type: "inline" as const, data: refData(utxo) },
-    };
-    return this.builder.build(
-      [
-        this.spendBond(utxo, (tx) =>
-          mConStr1([last ? tx.output("worker") : tx.output("bond"), tx.output("worker")]),
-        ),
-        validity({ from: now }),
-        ...(last
-          ? [
-              this.burn(state),
-              output({ ...worker, value: utxo.output.amount.filter((a) => a.unit !== token) }),
-            ]
-          : [
-              this.continuing(
-                "bond",
-                { ...state, nextPayday: state.nextPayday + state.period, covered: state.covered - 1 },
-                utxo.output.amount.map((a) =>
-                  a.unit === state.payUnit
-                    ? { unit: a.unit, quantity: (BigInt(a.quantity) - state.salary).toString() }
-                    : a,
-                ),
+    const parts = bonds.flatMap(({ state, utxo }, i) => {
+      if (bondStatus(state, now) !== "missed") {
+        throw new Error("This payday is not missed yet. The grace period has to run out first.");
+      }
+      const last = state.covered === 1;
+      const [bond, worker] = [`bond${i}`, `worker${i}`];
+      const token = this.policyId + state.bondId;
+      const paid = last
+        ? utxo.output.amount.filter((a) => a.unit !== token)
+        : payment(state.payUnit, state.salary);
+      return [
+        // A last claim has no next bond, so the script ignores that index.
+        this.spendBond(utxo, (tx) => mConStr1([tx.output(last ? worker : bond), tx.output(worker)])),
+        last
+          ? this.burn(state)
+          : this.continuing(
+              bond,
+              { ...state, nextPayday: state.nextPayday + state.period, covered: state.covered - 1 },
+              utxo.output.amount.map((a) =>
+                a.unit === state.payUnit
+                  ? { unit: a.unit, quantity: (BigInt(a.quantity) - state.salary).toString() }
+                  : a,
               ),
-              output({ ...worker, value: payment(state.payUnit, state.salary) }),
-            ]),
-      ],
-      { payer: this.wallet },
-    );
+            ),
+        output({
+          label: worker,
+          address: state.worker,
+          value: paid,
+          datum: { type: "inline", data: refData(utxo) },
+        }),
+      ];
+    });
+    return this.builder.build([...parts, validity({ from: now })], { payer: this.wallet });
   }
 
   /** The employer announces the last protected payday. */
