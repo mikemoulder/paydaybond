@@ -49,6 +49,8 @@ wallet. One bond on the list is left unpaid on purpose, with 24 short paydays:
 connect any wallet with a little test ada and make its reserve pay the worker.
 To see both sides, open your own with "Every 5 minutes" as the payday.
 
+![Three live bonds on preprod, each with its strip of protected paydays](docs/images/app.png)
+
 To use your own provider, copy `frontend/.env.example` to `frontend/.env` and set
 a Blockfrost project id or a Koios token.
 
