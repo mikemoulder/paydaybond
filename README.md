@@ -33,6 +33,7 @@ salaries, and only a missed date can move them.
    payday in the notice is settled, then goes back.
 
 The full rules, guarantees and limits are in [the specification](spec/paydaybond.md).
+The business case is in [the pitch](pitch/PaydayBond.pdf).
 
 ## Try it
 
@@ -98,6 +99,7 @@ devnet/      Local node run used by `just test`
 blueprint/   Compiled contract, committed so the app builds without Aiken
 deployments/ Public details of the preprod deployment
 spec/        The specification
+pitch/       The pitch, as PDF
 ```
 
 ## Command line

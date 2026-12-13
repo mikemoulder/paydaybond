@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PaydayBond pitch</title><style>
+@font-face{font-family:B;src:url(../frontend/node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2);font-weight:200 800}
+@font-face{font-family:H;src:url(../frontend/node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2);font-weight:100 900}
+@page{size:13.333in 7.5in;margin:0}*{box-sizing:border-box;margin:0}body{font:400 21pt/1.4 H;color:#23237a}
+section{width:13.333in;height:7.5in;padding:.8in .9in;background:#dfe6f5;page-break-after:always;display:grid;align-content:center;gap:.35in;overflow:hidden}
+section:last-child{page-break-after:auto}
+h1{font:750 66pt/.98 B;letter-spacing:-.025em;max-width:9in}h2{font:750 42pt/1.05 B;letter-spacing:-.02em;max-width:11in}
+p{max-width:9.6in}.soft{color:#55568f;font-size:17pt}
+.strip{display:flex;box-shadow:.07in .08in 0 #f7c6d3;background:#fff;border-radius:.06in}.strip div{flex:1;padding:.28in;border-left:2px dotted #aab6da}.strip div:first-child{border:0}
+.strip b{font:700 25pt/1.15 B;display:block;margin-bottom:.06in}.strip span{color:#55568f;font-size:16pt;line-height:1.35;display:block}.red b,.red span{color:#b3123c}
+.two{display:grid;grid-template-columns:1fr auto;gap:.8in;align-items:center}img{height:5.7in;border:2px solid #23237a;border-radius:.1in}
+table{border-collapse:collapse;width:100%;font-size:18pt}td,th{text-align:left;padding:.1in 0;border-bottom:1.5px solid #aab6da}td:last-child,th:last-child,td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.sum td{font-weight:750}ul{padding-left:.3in;display:grid;gap:.12in;max-width:10.5in}
+</style></head><body>
+<section><h1>If payday is missed, the reserve pays you.</h1><p>PaydayBond is a salary guarantee on Cardano for people who work for someone they have never met.</p><p class="soft">Cardano DevX Hackathon, December 2026. Michael Ogundeji.</p></section>
+<section><h2>Remote workers lend their employer a month of work</h2><p>You work first and get paid after. If the money does not come, you are in another country with a chat history and no lever.</p>
+<div class="strip"><div><b>Payment streams</b><span>Stop the moment the employer stops funding them.</span></div><div><b>Escrow</b><span>Locks the whole contract, and someone has to judge the work.</span></div><div><b>Going to court</b><span>Costs more than the missing salary, across a border.</span></div></div></section>
+<section><h2>Lock a few salaries. Pay as normal. A missed date does the rest.</h2>
+<div class="strip"><div><b>Open</b><span>Employer locks, say, two salaries.</span></div><div><b>Pay</b><span>Each payday goes through the bond. The reserve stays put.</span></div><div class="red"><b>Missed</b><span>After the grace period, anyone can send the claim. Only the worker gets the money.</span></div><div><b>Leave</b><span>Notice runs out, the reserve goes home.</span></div></div>
+<p>The contract never asks whether a bank transfer happened. A payday is paid only if it was paid through the bond, so the only question left is the date.</p></section>
+<section><div class="two"><div style="display:grid;gap:.35in"><h2>Working today</h2><ul><li>Open, pay, batch payroll, claim, notice and close, from the app</li><li>71 contract tests, each changing one thing to attack a valid transaction</li><li>Whole bond lives run on a local Cardano node</li><li>Settings and authorization from IOG's contracts-library</li></ul><p class="soft">Unaudited. Testnet only for now.</p></div><img src="../docs/images/missed-payday.png" alt="Claiming a missed salary on a phone"></div></section>
+<section><h2>The employer pays 1% of the reserve, once, at opening</h2>
+<table style="width:8in"><tr><td>Salary (assumed)</td><td>$1,500</td></tr><tr><td>Salaries locked</td><td>2</td></tr><tr><td>Reserve</td><td>$3,000</td></tr><tr class="sum"><td>Our fee at 1%</td><td>$30</td></tr></table>
+<p>The contract collects the fee at opening, so there is no billing and no bad debt. The script caps it at 2%. We never hold the reserve.</p><p class="soft">Why an employer pays: a visible guarantee helps win people who have been burnt before.</p></section>
+<section><h2>It breaks even at 1,400 bonds a year</h2>
+<table><tr><th>Yearly, by bonds opened</th><th class="n">1,000</th><th class="n">1,400</th><th class="n">5,000</th></tr><tr><td>Fees, at $30 a bond</td><td class="n">$30,000</td><td class="n">$42,000</td><td>$150,000</td></tr><tr><td>Security audit (assumed)</td><td class="n">$30,000</td><td class="n">$30,000</td><td>$30,000</td></tr><tr><td>Running costs at $1,000 a month (assumed)</td><td class="n">$12,000</td><td class="n">$12,000</td><td>$12,000</td></tr><tr class="sum"><td>Result, before salaries</td><td class="n">-$12,000</td><td class="n">$0</td><td>$108,000</td></tr></table>
+<p class="soft">These are assumptions, not a forecast. Costs stay flat as bonds grow, because the chain does the custody and the payouts. A year without a new audit breaks even at 400 bonds.</p></section>
+<section><h2>What comes next</h2><div class="strip"><div><b>Audit</b><span>Nothing holds real money before one.</span></div><div><b>Stablecoin salaries</b><span>The contract already takes any Cardano token. The app needs a token picker.</span></div><div><b>Payroll partners</b><span>Platforms that already pay remote teams can offer the bond as an option.</span></div></div><p>The worker should not be the one carrying the risk of payday.</p></section>
+</body></html>
