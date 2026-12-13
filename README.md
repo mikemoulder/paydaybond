@@ -66,13 +66,27 @@ the devnet test waits for real paydays to pass.
 | Suite | Count | Covers |
 |---|---|---|
 | Contract | 71 | Every action, with one attack at a time, plus 4 property tests |
-| Off-chain | 21 | Datum encoding, terms, status, Settings |
+| Off-chain | 24 | Datum encoding, terms, status, Settings, provider setup |
 | Devnet | 3 | Whole bond lives on a node: paid, missed, claimed, batched, ended |
 
 ## Deployment on preprod
 
 <!-- deployment:start -->
-Not deployed yet.
+| | |
+|---|---|
+| Bond script address | `addr_test1wpd0gr0ajzwvp43tejj9m7juln78ww4cw09vpjs730yk3pcf9cqky` |
+| Bond policy id (same as its script hash) | `5af40dfd909cc0d62bcca45dfa5cfcfc773ab873cac0ca1e8bc96887` |
+| Settings script address | `addr_test1wq3kupa4q2wxdnyftehznlmsd7lk4g8v782xyvt5p4cmuag4tcr88` |
+| Settings policy id | `236e07b5029c66cc895e6e29ff706fbf6aa0ecf1d46231740d71be75` |
+
+One bond's life on preprod, with a three minute pay period. The same test wallet
+plays employer and worker.
+
+| Step | Transaction |
+|---|---|
+| Settings launched | [`1c5281d4`](https://preprod.cardanoscan.io/transaction/1c5281d4d52156240b1286a75435e24add34fbeb949c6e05b2cae372953149f4) |
+| Bond opened, two salaries locked | [`530672c1`](https://preprod.cardanoscan.io/transaction/530672c151303f670d8f06a2560181855913820f68597f3a8cff8d56b14b7159) |
+| Salary paid on time, reserve untouched | [`f38c4985`](https://preprod.cardanoscan.io/transaction/f38c4985374b8ea8fe86cf5e9416e7e0fa39777ac0d0d6a6ca1e07d7b95b87a1) |
 <!-- deployment:end -->
 
 ## Cardano tools used
