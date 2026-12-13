@@ -45,7 +45,9 @@ just frontend        # http://localhost:5173
 ```
 
 Use Lace or Eternl on preprod to send transactions. Looking at bonds needs no
-wallet. Pick "Every 5 minutes" as the payday to watch a missed payday happen.
+wallet. One bond on the list is left unpaid on purpose, with 24 short paydays:
+connect any wallet with a little test ada and make its reserve pay the worker.
+To see both sides, open your own with "Every 5 minutes" as the payday.
 
 To use your own provider, copy `frontend/.env.example` to `frontend/.env` and set
 a Blockfrost project id or a Koios token.
@@ -87,6 +89,7 @@ plays employer and worker.
 | Settings launched | [`1c5281d4`](https://preprod.cardanoscan.io/transaction/1c5281d4d52156240b1286a75435e24add34fbeb949c6e05b2cae372953149f4) |
 | Bond opened, two salaries locked | [`530672c1`](https://preprod.cardanoscan.io/transaction/530672c151303f670d8f06a2560181855913820f68597f3a8cff8d56b14b7159) |
 | Salary paid on time, reserve untouched | [`f38c4985`](https://preprod.cardanoscan.io/transaction/f38c4985374b8ea8fe86cf5e9416e7e0fa39777ac0d0d6a6ca1e07d7b95b87a1) |
+| Payday missed, reserve paid the worker | [`a2e2dec4`](https://preprod.cardanoscan.io/transaction/a2e2dec4b0651a9cb681bdb540e2bb10b77be77ba32c751efc8244ed5f7f1750) |
 <!-- deployment:end -->
 
 ## Cardano tools used
