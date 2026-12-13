@@ -1,11 +1,10 @@
-import { BlockfrostProvider, deserializeAddress, type NetworkInput, type TxWallet, YaciProvider } from "@meshsdk/core";
+import { BlockfrostProvider, deserializeAddress, KoiosProvider, type NetworkInput, type TxWallet, YaciProvider } from "@meshsdk/core";
 import {
   type Bond,
   type BondState,
   type ChainAccess,
   chainTime,
   devnetNetwork,
-  koiosProvider,
   PaydayBonds,
   type ProtocolParams,
   ProtocolSettings,
@@ -21,7 +20,7 @@ export const provider: ChainAccess = devnetUrl
   ? new YaciProvider(devnetUrl)
   : blockfrostKey
     ? new BlockfrostProvider(blockfrostKey)
-    : koiosProvider("preprod", (env.VITE_KOIOS_TOKEN ?? "").trim());
+    : new KoiosProvider(`${location.origin}/koios/api/v1`);
 
 const network: NetworkInput = devnetUrl ? await devnetNetwork(provider) : "preprod";
 
@@ -101,6 +100,9 @@ export async function waitForTx(hash: string, bonds: PaydayBonds): Promise<void>
 export function explain(error: unknown): string {
   const e = error as { message?: string; info?: string };
   const text = e?.info ?? e?.message ?? String(error);
+  if (/ERR_NETWORK|network error|failed to fetch/i.test(text)) {
+    return "The Cardano data provider did not answer. Check your connection and try again.";
+  }
   if (/declin|reject|cancel/i.test(text)) return "You cancelled the signature. Nothing was sent.";
   if (/insufficient|not enough/i.test(text)) {
     return "This wallet does not hold enough test ada for that. Get more from the Cardano testnet faucet.";
