@@ -27,6 +27,8 @@ Thumbs.db
 # Logs and local tooling state
 *.log
 *.tsbuildinfo
+yaci-cli.history
+on-chain/plutus.json
 .devnet/
 
 # Secrets: any env file except the shared root .env and the examples
