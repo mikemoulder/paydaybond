@@ -49,6 +49,9 @@ import { type ChainAccess, chainTime } from "./chain.js";
  */
 export const PROPOSE_TTL_MS = 180_000;
 
+/** Ada held with the settings NFT. A pending change doubles the datum, so this leaves room for one. */
+const SETTINGS_DEPOSIT = 3_000_000n;
+
 /** The settings NFT and the address of the UTxO that holds it. */
 export type SettingsRef = { policyId: string; tokenName: string; address: string };
 
@@ -218,8 +221,8 @@ export type SettingsInput = {
    * Give the wallet the same provider object (see `ChainAccess`).
    */
   provider: ChainAccess;
-  /** The wallet that pays, signs, and holds the key that may change Settings. */
-  wallet: TxWallet;
+  /** Pays, signs, and holds the key that may change Settings. Leave it out to only read. */
+  wallet?: TxWallet;
   /**
    * "preview", "preprod", "mainnet", or a devnet's `customNetwork(...)` (see
    * `resolveNetwork` in ./node.ts). Its slot clock turns the propose/apply
@@ -236,7 +239,7 @@ export type SettingsInput = {
  * deployment to persist once it is submitted.
  */
 export async function launchSettings(
-  input: SettingsInput & { applyDelay?: number; params: ProtocolParams },
+  input: SettingsInput & { wallet: TxWallet; applyDelay?: number; params: ProtocolParams },
 ): Promise<{ built: BuiltTx; deployment: SettingsDeployment }> {
   const builder = new TxBuilder({ network: input.network, provider: input.provider });
   const { utxos, changeAddress } = await builder.readPayer(input.wallet);
@@ -251,6 +254,7 @@ export async function launchSettings(
   };
 
   const parts = launchParts({
+    minUtxoLovelace: SETTINGS_DEPOSIT,
     script: settingsScriptFor(deployment),
     seedUtxo: toMeshUtxo(seed),
     datum: {
@@ -279,6 +283,11 @@ export class ProtocolSettings {
     this.networkId = networkConfig(input.network).networkId === 1 ? 1 : 0;
     this.ref = settingsRefFor(input.deployment, this.networkId);
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
+  }
+
+  private get wallet(): TxWallet {
+    if (this.input.wallet === undefined) throw new Error("Connect a wallet first.");
+    return this.input.wallet;
   }
 
   /** The Settings UTxO and its decoded datum. */
@@ -322,7 +331,7 @@ export class ProtocolSettings {
       newValue: protocolSettingsData(params),
       proposeAuth: { kind: "key", hash: this.deployment.authKeyHash },
     });
-    const built = await this.builder.build(parts, { payer: this.input.wallet });
+    const built = await this.builder.build(parts, { payer: this.wallet });
     return { built, applyAfter: proposalTiming(timing).nextApply };
   }
 
@@ -341,6 +350,6 @@ export class ProtocolSettings {
       validFrom,
       applyAuth: { kind: "key", hash: this.deployment.authKeyHash },
     });
-    return this.builder.build(parts, { payer: this.input.wallet });
+    return this.builder.build(parts, { payer: this.wallet });
   }
 }

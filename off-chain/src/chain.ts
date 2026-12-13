@@ -1,4 +1,4 @@
-import type { IFetcher, ISubmitter, UTxO } from "@meshsdk/core";
+import { type IFetcher, type ISubmitter, KoiosProvider, type UTxO } from "@meshsdk/core";
 
 import { bundledBlueprint } from "./blueprint.generated.js";
 
@@ -45,14 +45,10 @@ export function bondCode(): string {
  * local clock can while the next block is pending.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
-  try {
-    const block = await fetcher.get("blocks/latest");
-    if (Number(block?.time) > 0) return Number(block.time) * 1000;
-  } catch {
-    // Koios has no Blockfrost-style route; it serves the same fact as `tip`.
-  }
-  const tip = await fetcher.get("tip");
-  const time = Number((Array.isArray(tip) ? tip[0] : tip)?.block_time);
+  // Koios serves the tip under its own name; every other provider follows Blockfrost.
+  const koios = fetcher instanceof KoiosProvider;
+  const reply = await fetcher.get(koios ? "tip" : "blocks/latest");
+  const time = Number(koios ? reply?.[0]?.block_time : reply?.time);
   if (!(time > 0)) throw new Error("The provider returned no latest block time");
   return time * 1000;
 }

@@ -42,7 +42,11 @@ import type { ProtocolParams, ProtocolSettings, SettingsRef } from "./settings.j
 export const BOND_DEPOSIT = 3_000_000n;
 /** Smallest ada salary the builders accept, so every payout clears the ledger minimum. */
 export const MIN_ADA_SALARY = 2_000_000n;
-const OPEN_TTL_MS = 10 * 60_000;
+/**
+ * How long a built opening stays valid. The ledger refuses a script transaction
+ * whose end it cannot place on the clock yet, which on a devnet is minutes away.
+ */
+const OPEN_TTL_MS = 3 * 60_000;
 
 /** Mirrors `BondDatum` on chain. Times are POSIX ms. */
 export type BondState = {
@@ -163,15 +167,15 @@ export function checkTerms(t: BondTerms, params: ProtocolParams, now: number): v
   if (t.period < params.minPeriod)
     fail(`Paydays must be at least ${Math.round(params.minPeriod / 1000)} seconds apart.`);
   if (t.grace < 0 || t.grace > t.period) fail("The grace period cannot be longer than the pay period.");
-  if (t.firstPayday <= now + 60_000) fail("The first payday must be at least a minute away.");
+  if (t.firstPayday <= now + 20_000) fail("The first payday is too close. Leave at least 20 seconds.");
   if (!deserializeAddress(t.worker).pubKeyHash) fail("The worker needs a normal wallet address.");
 }
 
 export type PaydayBondsInput = {
   provider: ChainAccess;
   network: NetworkInput;
-  /** Pays fees, gets the change and signs. */
-  wallet: TxWallet;
+  /** Pays fees, gets the change and signs. Leave it out to only read. */
+  wallet?: TxWallet;
   settings: ProtocolSettings;
 };
 
@@ -179,7 +183,7 @@ export class PaydayBonds {
   readonly policyId: string;
   readonly address: string;
   private readonly provider: ChainAccess;
-  private readonly wallet: TxWallet;
+  private readonly connected: TxWallet | undefined;
   private readonly settings: ProtocolSettings;
   private readonly builder: TxBuilder;
   private readonly networkId: 0 | 1;
@@ -187,13 +191,24 @@ export class PaydayBonds {
 
   constructor(input: PaydayBondsInput) {
     this.provider = input.provider;
-    this.wallet = input.wallet;
+    this.connected = input.wallet;
     this.settings = input.settings;
     this.networkId = networkConfig(input.network).networkId === 1 ? 1 : 0;
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
     this.script = { code: bondScript(input.settings.ref), version: LANGUAGE_VERSION };
     this.policyId = resolveScriptHash(this.script.code, LANGUAGE_VERSION);
     this.address = this.builder.scriptAddress(this.script);
+  }
+
+  private get wallet(): TxWallet {
+    if (this.connected === undefined) throw new Error("Connect a wallet first.");
+    return this.connected;
+  }
+
+  /** The connected wallet's address, in bech32. Its key is the employer key of bonds it opens. */
+  async account(): Promise<{ address: string }> {
+    const { changeAddress } = await this.builder.readPayer(this.wallet);
+    return { address: changeAddress };
   }
 
   /** Every live bond. UTxOs without the state token are not bonds and are skipped. */
