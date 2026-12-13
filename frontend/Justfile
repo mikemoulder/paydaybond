@@ -10,5 +10,10 @@ dev: _install
 build: _install
     @npm run --silent build
 
+# Publish to Cloudflare Pages. Needs CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID in the environment. functions/ carries the Koios route.
+deploy: build
+    npx wrangler@4 pages deploy dist --project-name paydaybond --branch master
+
 clean:
     @rm -rf node_modules dist
